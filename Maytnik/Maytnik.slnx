@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Maytnik/Maytnik.vcxproj" />
+  <Project Path="Maytnik/Maytnik.vcxproj" Id="9ea2b01e-0527-43dc-b7b7-0c4effda4315" />
 </Solution>
