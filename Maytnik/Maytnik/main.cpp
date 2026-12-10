@@ -58,18 +58,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp)
 int main()
 {
     constexpr double startAngle=-55.0*3.14159265358979323846/180.0;
-    PendulumPhysics physics(2.0,3.8,0.0,startAngle);
+    PendulumPhysics physics(2.0,6.2,0.0,startAngle);
     Scene scene(physics,startAngle);
     HINSTANCE instance=GetModuleHandleW(nullptr);
     WNDCLASSW wc{};
     wc.lpfnWndProc=WindowProc;
     wc.hInstance=instance;
     wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)); // standard arrow
-    wc.lpszClassName=L"PendulumGraphicsV7";
+    wc.lpszClassName=L"PendulumGraphicsV14";
     if(!RegisterClassW(&wc)) return 1;
-    RECT r{0,0,1300,720};
+    RECT r{0,0,1500,790};
     AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
-    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"Маятник - Graphics v7",
+    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"Маятник - Graphics v14",
         WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,
         nullptr,nullptr,instance,&scene);
     if(!hwnd) return 1;
