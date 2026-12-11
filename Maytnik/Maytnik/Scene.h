@@ -4,6 +4,7 @@
 #endif
 #include <Windows.h>
 #include "PendulumModel.h"
+#include "PendulumAnalysis.h"
 
 class Scene
 {
@@ -19,6 +20,7 @@ public:
     double GetTimeStep() const { return timeStep; }
     double GetCurrentSafeDuration() const { return safe ? simulationTime - safeSince : 0.0; }
     double GetLastSafeDuration() const { return lastSafeDuration; }
+    void KeyDown(WPARAM key);
 
 private:
     PendulumPhysics& physics;
@@ -66,4 +68,6 @@ private:
     void Reset();
     void Tick();
     void SetSlider(int row,int x);
+    PendulumAnalysis analysis;
+    bool showAnalysis = false;
 };

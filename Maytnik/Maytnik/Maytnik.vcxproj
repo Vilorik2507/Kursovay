@@ -140,10 +140,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="PendulumAnalysis.cpp" />
     <ClCompile Include="PendulumModel.cpp" />
     <ClCompile Include="Scene.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="PendulumAnalysis.h" />
     <ClInclude Include="PendulumModel.h" />
     <ClInclude Include="Scene.h" />
   </ItemGroup>

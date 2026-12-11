@@ -321,6 +321,7 @@ bool Scene::IsPassSafe() const
 
 void Scene::Reset()
 {
+    analysis.Reset();
     physics.setRopeMaterial(youngMPa*1e6,areaMM2*1e-6);
     physics.setRopeDamping(radialDamping);
     physics.setWind(windAmplitude,windFrequency);
@@ -335,6 +336,7 @@ void Scene::Reset()
     monsterCrossing=false; nextPlanTime=0.0;
     accumulator=0; simulationTime=0; safeSince=0; lastSafeDuration=0; stepCount=0;
     safe=IsPassSafe();
+    analysis.RecordSafeState(0.0, safe);
     initialEnergy=physics.getEnergy();
     maxEnergyDeviation=0.0;
     lastAngularAcceleration=0.0;
@@ -517,10 +519,16 @@ void Scene::Tick()
         if(nowSafe && !safe) safeSince=t+dt;
         if(!nowSafe && safe) lastSafeDuration=t+dt-safeSince;
         safe=nowSafe;
+        analysis.RecordSafeState(t + dt, nowSafe);
     }
     lastAngularAcceleration=(physics.getAngularVelocity()-previousVelocity)/timeStep;
     simulationTime += timeStep;
     ++stepCount;
+    analysis.RecordSample(
+        physics,
+        simulationTime,
+        timeStep
+    );
     if (std::abs(initialEnergy) > 1e-9)
         maxEnergyDeviation=std::max(maxEnergyDeviation,
             std::abs(physics.getEnergy()-initialEnergy)/std::abs(initialEnergy)*100.0);
@@ -615,94 +623,99 @@ void Scene::Draw(HDC target,int width,int height) const
     if (!buffer) { DeleteDC(dc); return; }
     HGDIOBJ oldBitmap=SelectObject(dc,buffer);
     if (!oldBitmap || oldBitmap==HGDI_ERROR) { DeleteObject(buffer); DeleteDC(dc); return; }
-
-    Fill(dc,0,0,W,H,BG);
-    OutlineRect(dc,10,10,1110,718,WALL,INK,3);
-    OutlineRect(dc,1130,10,360,718,CREAM,INK,3);
-    int saved=SaveDC(dc);
-    IntersectClipRect(dc,13,13,1117,725);
-    StopSign(dc,90,248,40); StopSign(dc,585,225,47); StopSign(dc,795,340,43);
-    StopSign(dc,225,175,29); StopSign(dc,340,300,32); StopSign(dc,690,130,29);
-    StopSign(dc,125,470,34); StopSign(dc,570,510,35); StopSign(dc,865,205,27);
-    StopSign(dc,1010,295,33); StopSign(dc,990,120,28);
-    OutlineRect(dc,13,695,1104,30,PINK,INK,2);
-    OutlineRect(dc,1005,600,112,125,PINK,INK,3);
-    Fill(dc,1015,622,35,13,DARK); Fill(dc,1062,650,40,12,DARK);
-    TrashBin(dc,1052,568);
-    // A plain floor mark identifies the passage; no red/green zone or dashed frame.
-    Fill(dc,I(ZL),I(FLOOR_Y),I(ZR-ZL),5,MUTED);
-    Monster(dc,I(monsterX),I(monsterY),simulationTime<monsterHitUntil);
-    // Draw exactly the same geometry that is passed to the contact detector.
-    for(int i=0;i<3;++i) {
-        const auto& o=obstacles[i];
-        if(!obstacleEnabled[i]) continue;
-        int x=I(PX+obstacleX[i]*SCALE), y=I(PY+obstacleY[i]*SCALE), r=I(o.r*SCALE);
-        bool flash=lastCollision==i && simulationTime<collisionUntil;
-        Oval(dc,x,y,r,r,flash?WHITE:o.color,INK,draggedObstacle==i?5:3);
-        Text(dc,x-6,y-14,std::to_wstring(i+1),INK,21);
-        Text(dc,x-50,y+r+5,L"e="+Num(o.e)+L"  μ="+Num(o.mu),INK,13);
+    if (showAnalysis)
+    {
+        analysis.Draw(dc, W, H);
     }
-    Vec pivot=Pivot(physics);
-    OutlineRect(dc,I(PX-90),47,180,15,PINK,INK,2);
-    Line(dc,I(PX-92),74,I(PX+92),74,MUTED,3);
-    OutlineRect(dc,I(pivot.x)-21,65,42,I(pivot.y)-65,PINK,INK,3);
-    DrawPendulum(dc,pivot,Tip(physics),physics,areaMM2);
-    // Live measurements make subtle extension and wind visible without adding footer cards.
-    Text(dc,26,22,L"Длина: "+Num(physics.getCurrentLength(),3)+L" м",INK,17);
-    Text(dc,26,45,L"Растяжение: "+Num(physics.getRopeExtension()*1000,1)+L" мм",INK,17);
-    Text(dc,26,68,L"Натяжение: "+Num(physics.getRopeTension(),1)+L" Н",INK,17);
-    Text(dc,26,91,(safe?L"Текущий интервал: ":L"Последний интервал: ")+Num(safe?GetCurrentSafeDuration():GetLastSafeDuration())+L" с",INK,15);
-    const double wind=physics.getWindForceX();
-    Text(dc,890,22,L"Ветер: "+Num(wind,2)+L" Н",INK,17);
-    if(std::abs(wind)>0.03) {
-        int x=990, y=62, end=x+I(std::clamp(wind/10.0,-1.0,1.0)*95);
-        if(std::abs(end-x)>2) {
-            Line(dc,x,y,end,y,DARK,4);
-            int sign=end>x?1:-1;
-            Line(dc,end,y,end-10*sign,y-7,DARK,3);
-            Line(dc,end,y,end-10*sign,y+7,DARK,3);
+    else{
+        Fill(dc,0,0,W,H,BG);
+        OutlineRect(dc,10,10,1110,718,WALL,INK,3);
+        OutlineRect(dc,1130,10,360,718,CREAM,INK,3);
+        int saved=SaveDC(dc);
+        IntersectClipRect(dc,13,13,1117,725);
+        StopSign(dc,90,248,40); StopSign(dc,585,225,47); StopSign(dc,795,340,43);
+        StopSign(dc,225,175,29); StopSign(dc,340,300,32); StopSign(dc,690,130,29);
+        StopSign(dc,125,470,34); StopSign(dc,570,510,35); StopSign(dc,865,205,27);
+        StopSign(dc,1010,295,33); StopSign(dc,990,120,28);
+        OutlineRect(dc,13,695,1104,30,PINK,INK,2);
+        OutlineRect(dc,1005,600,112,125,PINK,INK,3);
+        Fill(dc,1015,622,35,13,DARK); Fill(dc,1062,650,40,12,DARK);
+        TrashBin(dc,1052,568);
+        // A plain floor mark identifies the passage; no red/green zone or dashed frame.
+        Fill(dc,I(ZL),I(FLOOR_Y),I(ZR-ZL),5,MUTED);
+        Monster(dc,I(monsterX),I(monsterY),simulationTime<monsterHitUntil);
+        // Draw exactly the same geometry that is passed to the contact detector.
+        for(int i=0;i<3;++i) {
+            const auto& o=obstacles[i];
+            if(!obstacleEnabled[i]) continue;
+            int x=I(PX+obstacleX[i]*SCALE), y=I(PY+obstacleY[i]*SCALE), r=I(o.r*SCALE);
+            bool flash=lastCollision==i && simulationTime<collisionUntil;
+            Oval(dc,x,y,r,r,flash?WHITE:o.color,INK,draggedObstacle==i?5:3);
+            Text(dc,x-6,y-14,std::to_wstring(i+1),INK,21);
+            Text(dc,x-50,y+r+5,L"e="+Num(o.e)+L"  μ="+Num(o.mu),INK,13);
         }
+        Vec pivot=Pivot(physics);
+        OutlineRect(dc,I(PX-90),47,180,15,PINK,INK,2);
+        Line(dc,I(PX-92),74,I(PX+92),74,MUTED,3);
+        OutlineRect(dc,I(pivot.x)-21,65,42,I(pivot.y)-65,PINK,INK,3);
+        DrawPendulum(dc,pivot,Tip(physics),physics,areaMM2);
+        // Live measurements make subtle extension and wind visible without adding footer cards.
+        Text(dc,26,22,L"Длина: "+Num(physics.getCurrentLength(),3)+L" м",INK,17);
+        Text(dc,26,45,L"Растяжение: "+Num(physics.getRopeExtension()*1000,1)+L" мм",INK,17);
+        Text(dc,26,68,L"Натяжение: "+Num(physics.getRopeTension(),1)+L" Н",INK,17);
+        Text(dc,26,91,(safe?L"Текущий интервал: ":L"Последний интервал: ")+Num(safe?GetCurrentSafeDuration():GetLastSafeDuration())+L" с",INK,15);
+        const double wind=physics.getWindForceX();
+        Text(dc,890,22,L"Ветер: "+Num(wind,2)+L" Н",INK,17);
+        if(std::abs(wind)>0.03) {
+            int x=990, y=62, end=x+I(std::clamp(wind/10.0,-1.0,1.0)*95);
+            if(std::abs(end-x)>2) {
+                Line(dc,x,y,end,y,DARK,4);
+                int sign=end>x?1:-1;
+                Line(dc,end,y,end-10*sign,y-7,DARK,3);
+                Line(dc,end,y,end-10*sign,y+7,DARK,3);
+            }
+        }
+         RestoreDC(dc,saved);
+
+        Slider(dc,0,L"Масса",Num(physics.getMass(),1)+L" кг",Fraction(physics.getMass(),0.5,5.0));
+        Slider(dc,1,L"Длина",Num(physics.getLength(),1)+L" м",Fraction(physics.getLength(),2.0,MAX_LENGTH));
+        Slider(dc,2,L"Начальный угол",Num(initialAngle*180/PI,0)+L"°",Fraction(initialAngle*180/PI,-80,80));
+        Slider(dc,3,L"Затухание",Num(physics.getDamping()),Fraction(physics.getDamping(),0,5));
+        Slider(dc,4,L"Внешний шаг времени",Num(timeStep,4)+L" с",double(stepIndex)/(std::size(STEPS)-1));
+        Slider(dc,5,L"Модуль Юнга",Num(youngMPa,1)+L" МПа",std::log(youngMPa/3.0)/std::log(2000.0/3.0));
+        Slider(dc,6,L"Сечение верёвки",Num(areaMM2,0)+L" мм²",Fraction(areaMM2,80,200));
+        Slider(dc,7,L"Радиальное затухание",Num(radialDamping,2),Fraction(radialDamping,0,10));
+        Slider(dc,8,L"Сила ветра",Num(windAmplitude,1)+L" Н",Fraction(windAmplitude,0,10));
+        Slider(dc,9,L"Частота ветра",Num(windFrequency,2)+L" Гц",Fraction(windFrequency,0.05,2));
+        Slider(dc,10,L"Ход подвеса",Num(pivotAmplitude,2)+L" м",Fraction(pivotAmplitude,0,1));
+        Text(dc,1150,574,L"Препятствия (вкл./выкл.)",INK,16);
+        for(int i=0;i<3;++i) {
+            int x=1150+i*110;
+            OutlineRect(dc,x,600,22,22,obstacleEnabled[i]?PINK:WHITE,INK,2);
+            if(obstacleEnabled[i]) { Line(dc,x+4,610,x+9,615,INK,2); Line(dc,x+9,615,x+18,605,INK,2); }
+            Text(dc,x+29,600,std::to_wstring(i+1),INK,18);
+        }
+        Button(dc,1150,641,100,L"Шаг");
+        Button(dc,1260,641,100,paused?L"Пуск":L"Пауза",!paused);
+        Button(dc,1370,641,105,L"Сброс");
+        Text(dc, 1150, 699, L"[G] Анализ движения", INK, 15);
+
+        auto measurement = [&](int x,int w,const std::wstring& label) {
+            OutlineRect(dc,x,738,w,40,CREAM,INK,2);
+            HFONT font=CreateFontW(-18,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
+                DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,
+                DEFAULT_PITCH|FF_DONTCARE,L"Comic Sans MS");
+            HGDIOBJ old=SelectObject(dc,font);
+            SetBkMode(dc,TRANSPARENT); SetTextColor(dc,INK);
+            RECT r{x+5,738,x+w-5,778};
+            DrawTextW(dc,label.c_str(),-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+            SelectObject(dc,old); DeleteObject(font);
+        };
+        measurement(10,235,L"Время: "+Num(simulationTime)+L" с");
+        measurement(255,230,L"Угол: "+Num(physics.getAngle()*180/PI,1)+L"°");
+        measurement(495,470,L"Угловая скорость: "+Num(physics.getAngularVelocity())+L" рад/с");
+        measurement(975,515,L"Угловое ускорение: "+(stepCount?Num(lastAngularAcceleration)+L" рад/с²":L"—"));
     }
-    RestoreDC(dc,saved);
-
-    Slider(dc,0,L"Масса",Num(physics.getMass(),1)+L" кг",Fraction(physics.getMass(),0.5,5.0));
-    Slider(dc,1,L"Длина",Num(physics.getLength(),1)+L" м",Fraction(physics.getLength(),2.0,MAX_LENGTH));
-    Slider(dc,2,L"Начальный угол",Num(initialAngle*180/PI,0)+L"°",Fraction(initialAngle*180/PI,-80,80));
-    Slider(dc,3,L"Затухание",Num(physics.getDamping()),Fraction(physics.getDamping(),0,5));
-    Slider(dc,4,L"Внешний шаг времени",Num(timeStep,4)+L" с",double(stepIndex)/(std::size(STEPS)-1));
-    Slider(dc,5,L"Модуль Юнга",Num(youngMPa,1)+L" МПа",std::log(youngMPa/3.0)/std::log(2000.0/3.0));
-    Slider(dc,6,L"Сечение верёвки",Num(areaMM2,0)+L" мм²",Fraction(areaMM2,80,200));
-    Slider(dc,7,L"Радиальное затухание",Num(radialDamping,2),Fraction(radialDamping,0,10));
-    Slider(dc,8,L"Сила ветра",Num(windAmplitude,1)+L" Н",Fraction(windAmplitude,0,10));
-    Slider(dc,9,L"Частота ветра",Num(windFrequency,2)+L" Гц",Fraction(windFrequency,0.05,2));
-    Slider(dc,10,L"Ход подвеса",Num(pivotAmplitude,2)+L" м",Fraction(pivotAmplitude,0,1));
-    Text(dc,1150,574,L"Препятствия (вкл./выкл.)",INK,16);
-    for(int i=0;i<3;++i) {
-        int x=1150+i*110;
-        OutlineRect(dc,x,600,22,22,obstacleEnabled[i]?PINK:WHITE,INK,2);
-        if(obstacleEnabled[i]) { Line(dc,x+4,610,x+9,615,INK,2); Line(dc,x+9,615,x+18,605,INK,2); }
-        Text(dc,x+29,600,std::to_wstring(i+1),INK,18);
-    }
-    Button(dc,1150,641,100,L"Шаг");
-    Button(dc,1260,641,100,paused?L"Пуск":L"Пауза",!paused);
-    Button(dc,1370,641,105,L"Сброс");
-
-    auto measurement = [&](int x,int w,const std::wstring& label) {
-        OutlineRect(dc,x,738,w,40,CREAM,INK,2);
-        HFONT font=CreateFontW(-18,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
-            DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,
-            DEFAULT_PITCH|FF_DONTCARE,L"Comic Sans MS");
-        HGDIOBJ old=SelectObject(dc,font);
-        SetBkMode(dc,TRANSPARENT); SetTextColor(dc,INK);
-        RECT r{x+5,738,x+w-5,778};
-        DrawTextW(dc,label.c_str(),-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
-        SelectObject(dc,old); DeleteObject(font);
-    };
-    measurement(10,235,L"Время: "+Num(simulationTime)+L" с");
-    measurement(255,230,L"Угол: "+Num(physics.getAngle()*180/PI,1)+L"°");
-    measurement(495,470,L"Угловая скорость: "+Num(physics.getAngularVelocity())+L" рад/с");
-    measurement(975,515,L"Угловое ускорение: "+(stepCount?Num(lastAngularAcceleration)+L" рад/с²":L"—"));
-
     double s=std::min(static_cast<double>(width)/W,static_cast<double>(height)/H);
     int dw=std::max(1,I(W*s)), dh=std::max(1,I(H*s));
     const int x = (width-dw)/2;
@@ -718,4 +731,12 @@ void Scene::Draw(HDC target,int width,int height) const
         StretchBlt(target,x,y,dw,dh,dc,0,0,W,H,SRCCOPY);
     }
     SelectObject(dc,oldBitmap); DeleteObject(buffer); DeleteDC(dc);
+}
+
+void Scene::KeyDown(WPARAM key)
+{
+    if (key == 'G' || key == 'g')
+    {
+        showAnalysis = !showAnalysis;
+    }
 }

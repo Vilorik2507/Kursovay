@@ -51,8 +51,20 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp)
         return 0;
     }
     case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_KEYDOWN:
+        if (scene)
+        {
+            // Игнорируем автоповтор клавиши.
+            if ((lp & (1LL << 30)) == 0)
+            {
+                scene->KeyDown(wp);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+        }
+        return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
+
 }
 
 int main()
